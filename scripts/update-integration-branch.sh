@@ -24,6 +24,11 @@ CUSTOM_PR_COMMITS=(
   # PR #394: chore(health): include platform and base_url in transport-error log
   # (re-applied until upstream merges it)
   "47de027"
+  # PR #409: fix(proxy): tag AbortError with <platform>, <type>, <timeout>s
+  # (re-applied until upstream merges it). Cherry-picked onto origin/main as
+  # 9cffe09; the SHA below is the cleaned-up integration-branch copy (6e2cc64),
+  # which is identical by content.
+  "6e2cc64"
 )
 
 set -euo pipefail
@@ -75,10 +80,16 @@ for commit in "${CUSTOM_PR_COMMITS[@]}"; do
     # Check if commit's changes are already in origin/main (via equivalent merge)
     SUBJECT=$(git log -1 --format='%s' "$commit")
     IN_ORIGIN=$(git log --oneline "$UPSTREAM_REMOTE/$UPSTREAM_BRANCH" | grep -F "$SUBJECT" | head -1 || true)
+    # Also check if this exact commit (or any descendant) is already on the
+    # integration branch — otherwise the cherry-pick after the ff would be
+    # empty or noisy.
+    IN_INTEGRATION=$(git merge-base --is-ancestor "$commit" "$INTEGRATION_BRANCH" 2>/dev/null && echo yes || echo no)
     if [ -n "$IN_ORIGIN" ]; then
-      echo "  SKIP $commit ($SUBJECT) — already in $UPSTREAM_REMOTE/$UPSTREAM_BRANCH"
+      echo "  SKIP  $commit ($SUBJECT) — already in $UPSTREAM_REMOTE/$UPSTREAM_BRANCH"
+    elif [ "$IN_INTEGRATION" = "yes" ]; then
+      echo "  KEEP  $commit ($SUBJECT) — already on $INTEGRATION_BRANCH (no-op)"
     else
-      echo "  LAYER $commit ($SUBJECT) — not yet in upstream"
+      echo "  LAYER $commit ($SUBJECT) — not yet in upstream or integration"
       LAYER_COUNT=$((LAYER_COUNT + 1))
     fi
   else
